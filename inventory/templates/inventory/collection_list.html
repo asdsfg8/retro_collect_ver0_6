@@ -1,0 +1,50 @@
+{% extends 'inventory/base.html' %}
+
+{% block title %}Моя колекція{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2>Моя колекція</h2>
+    <!-- Кнопка додавання -->
+    <a href="{% url 'inventory:item_create' %}" class="btn btn-primary">+ Додати гру</a>
+</div>
+
+<div class="row">
+    {% for item in items %}
+    <div class="col-md-4 mb-4">
+        <div class="card h-100 shadow-sm">
+            <div class="card-header bg-dark text-white">
+                <h5 class="card-title mb-0">{{ item.game.title }}</h5>
+            </div>
+            {% if item.photo %}
+                <img src="{{ item.photo.url }}" class="card-img-top" alt="{{ item.game.title }}" style="height: 200px; object-fit: cover;">
+            {% else %}
+                <div class="card-img-top bg-secondary d-flex justify-content-center align-items-center text-white" style="height: 200px;">
+                    <span>Фото відсутнє</span>
+                </div>
+            {% endif %}
+            <div class="card-body">
+                <p class="card-text"><strong>Платформа:</strong> {{ item.game.platform.name }}</p>
+                <p class="card-text"><strong>Стан:</strong> <span class="badge bg-info text-dark">{{ item.get_condition_display }}</span></p>
+                {% if item.purchase_price %}
+                    <p class="card-text"><strong>Куплено за:</strong> ${{ item.purchase_price }}</p>
+                {% endif %}
+            </div>
+            <div class="card-footer bg-white border-top-0 d-flex justify-content-end">
+                <!-- Кнопки редагування та видалення -->
+                <a href="{% url 'inventory:item_update' item.id %}" class="btn btn-outline-primary btn-sm me-2">Редагувати</a>
+                <a href="{% url 'inventory:item_delete' item.id %}" class="btn btn-outline-danger btn-sm">Видалити</a>
+            </div>
+        </div>
+    </div>
+    {% empty %}
+    <div class="col-12">
+        <div class="alert alert-info text-center py-5">
+            <h4>Колекція порожня</h4>
+            <p>Час додати свою першу ретро-гру!</p>
+            <a href="{% url 'inventory:item_create' %}" class="btn btn-primary mt-2">Додати зараз</a>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}

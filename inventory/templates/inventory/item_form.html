@@ -1,0 +1,233 @@
+{% extends 'inventory/base.html' %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card shadow-sm mt-4 mb-5">
+            <div class="card-header bg-primary text-white">
+                <h4 class="card-title mb-0">{{ title }}</h4>
+            </div>
+            <div class="card-body">
+                <form method="post" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    
+                    {% for field in form %}
+                        <div class="mb-4 border-bottom pb-3">
+                            <label class="form-label fw-bold">{{ field.label }}</label>
+                            
+                            <!-- Блок для існуючого ГОЛОВНОГО фото -->
+                            {% if field.name == 'photo' and form.instance.photo %}
+                                <div class="mb-3">
+                                    <p class="mb-2 text-muted small">Поточне головне фото:</p>
+                                    <div class="position-relative d-inline-block transition-fade" id="mainPhotoContainer">
+                                        <img src="{{ form.instance.photo.url }}" style="height: 200px; object-fit: cover;" class="border rounded shadow-sm">
+                                        
+                                        <!-- Прихований чекбокс для Django -->
+                                        <input type="checkbox" name="delete_main_photo" id="deleteMainPhoto" class="d-none">
+                                        
+                                        <!-- Кнопка-хрестик з data-атрибутами -->
+                                        <button type="button" class="btn btn-danger rounded-circle shadow position-absolute d-flex align-items-center justify-content-center remove-existing-btn" 
+                                                style="width: 28px; height: 28px; top: -10px; right: -10px; padding: 0; font-size: 16px; font-weight: bold; border: 2px solid white; z-index: 10;"
+                                                data-container="mainPhotoContainer" data-checkbox="deleteMainPhoto">
+                                            &times;
+                                        </button>
+                                    </div>
+                                </div>
+                            {% endif %}
+                            
+                            <!-- Блок для існуючих ДОДАТКОВИХ фото -->
+                            {% if field.name == 'additional_photos' and form.instance.pk and form.instance.additional_photos.all %}
+                                <div class="mb-3">
+                                    <p class="mb-2 text-muted small">Поточні додаткові фото:</p>
+                                    <div class="d-flex flex-wrap gap-4 pt-2">
+                                        {% for img in form.instance.additional_photos.all %}
+                                            <div class="position-relative d-inline-block transition-fade" id="additionalPhotoContainer_{{ img.id }}">
+                                                <img src="{{ img.image.url }}" style="height: 200px; object-fit: cover;" class="border rounded shadow-sm">
+                                                
+                                                <!-- Прихований чекбокс -->
+                                                <input type="checkbox" name="delete_additional_photos" value="{{ img.id }}" id="deletePhoto_{{ img.id }}" class="d-none">
+                                                
+                                                <!-- Кнопка-хрестик з data-атрибутами -->
+                                                <button type="button" class="btn btn-danger rounded-circle shadow position-absolute d-flex align-items-center justify-content-center remove-existing-btn" 
+                                                        style="width: 28px; height: 28px; top: -10px; right: -10px; padding: 0; font-size: 16px; font-weight: bold; border: 2px solid white; z-index: 10;"
+                                                        data-container="additionalPhotoContainer_{{ img.id }}" data-checkbox="deletePhoto_{{ img.id }}">
+                                                    &times;
+                                                </button>
+                                            </div>
+                                        {% endfor %}
+                                    </div>
+                                </div>
+                            {% endif %}
+                            
+                            <!-- Поле вводу файлів -->
+                            {{ field }}
+                            
+                            <!-- Контейнери для попереднього перегляду НОВИХ фотографій -->
+                            {% if field.name == 'photo' %}
+                                <div id="mainPhotoPreview" class="mt-3 d-flex flex-wrap gap-4 pt-2"></div>
+                            {% elif field.name == 'additional_photos' %}
+                                <div id="additionalPhotosPreview" class="mt-3 d-flex flex-wrap gap-4 pt-2"></div>
+                            {% endif %}
+                            
+                            {% if field.help_text %}
+                                <small class="text-muted d-block mt-1">{{ field.help_text }}</small>
+                            {% endif %}
+                            
+                            {% if field.errors %}
+                                <div class="text-danger small mt-1">
+                                    {{ field.errors|striptags }}
+                                </div>
+                            {% endif %}
+                        </div>
+                    {% endfor %}
+
+                    <div class="d-flex justify-content-between mt-4">
+                        <a href="{% url 'inventory:collection_list' %}" class="btn btn-secondary">Скасувати</a>
+                        <button type="submit" class="btn btn-success px-5">Зберегти зміни</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    /* Додаємо плавний перехід для зникнення */
+    .transition-fade {
+        transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+</style>
+
+<script>
+    document.addEventListener("DOMContentLoaded", function() {
+
+        // --- ОНОВЛЕНИЙ БЛОК: AJAX пошук для вибору гри ---
+        const gameSelect = document.getElementById('id_game_title');
+        if (gameSelect) {
+            new TomSelect(gameSelect, {
+                valueField: 'value',
+                labelField: 'text',
+                searchField: 'text',
+                placeholder: "Почніть вводити назву гри (напр., Sonic)...",
+                // Дозволяємо користувачу додати свою гру, якщо API її не знайде
+                create: true, 
+                load: function(query, callback) {
+                    if (!query.length) return callback();
+                    
+                    // Робимо запит до нашого Django бекенду
+                    fetch(`/api/search-games/?q=${encodeURIComponent(query)}`)
+                        .then(response => response.json())
+                        .then(json => {
+                            callback(json); // Передаємо простий масив результатів у Tom Select
+                        }).catch(()=>{
+                            callback();
+                        });
+                }
+            });
+        }
+        // --- КІНЕЦЬ ОНОВЛЕНОГО БЛОКУ ---
+        
+        
+        // 1. ЛОГІКА ДЛЯ ІСНУЮЧИХ ФОТО (Миттєве зникнення на очах)
+        const removeButtons = document.querySelectorAll('.remove-existing-btn');
+        removeButtons.forEach(btn => {
+            btn.addEventListener('click', function() {
+                // Отримуємо ID елементів з data-атрибутів кнопки
+                const containerId = this.getAttribute('data-container');
+                const checkboxId = this.getAttribute('data-checkbox');
+                
+                // Відмічаємо прихований чекбокс (кажемо Django: "Видали це при збереженні!")
+                document.getElementById(checkboxId).checked = true;
+                
+                // Візуально ховаємо картинку з плавною анімацією
+                const container = document.getElementById(containerId);
+                container.style.opacity = '0';
+                container.style.transform = 'scale(0.9)';
+                
+                // Повністю прибираємо елемент після завершення анімації (через 300мс)
+                setTimeout(() => {
+                    container.style.display = 'none';
+                }, 300);
+            });
+        });
+
+        // 2. ЛОГІКА ДЛЯ НОВИХ ФОТО (Прев'ю)
+        const mainInput = document.getElementById('mainPhotoInput');
+        const additionalInput = document.getElementById('id_additional_photos');
+
+        function handleFilesPreview(input, previewContainerId) {
+            const container = document.getElementById(previewContainerId);
+            container.innerHTML = ''; 
+            
+            if (input.files && input.files.length > 0) {
+                const title = document.createElement('p');
+                title.className = 'w-100 mb-2 text-muted small fw-bold text-success';
+                title.innerText = 'Нові фотографії до завантаження:';
+                container.appendChild(title);
+
+                Array.from(input.files).forEach(file => {
+                    if (file.type.startsWith('image/')) {
+                        const reader = new FileReader();
+                        reader.onload = function(e) {
+                            const wrapper = document.createElement('div');
+                            wrapper.className = 'position-relative d-inline-block transition-fade';
+                            
+                            const img = document.createElement('img');
+                            img.src = e.target.result;
+                            img.style.height = '200px';
+                            img.style.objectFit = 'cover';
+                            img.className = 'border border-2 border-success rounded shadow-sm';
+                            
+                            const removeBtn = document.createElement('button');
+                            removeBtn.type = 'button';
+                            removeBtn.className = 'btn btn-danger rounded-circle shadow position-absolute d-flex align-items-center justify-content-center';
+                            removeBtn.style.cssText = 'width: 28px; height: 28px; top: -10px; right: -10px; padding: 0; font-size: 16px; font-weight: bold; border: 2px solid white; z-index: 10;';
+                            removeBtn.innerHTML = '&times;';
+                            
+                            removeBtn.onclick = function() {
+                                // Плавне зникнення нового фото
+                                wrapper.style.opacity = '0';
+                                wrapper.style.transform = 'scale(0.9)';
+                                
+                                setTimeout(() => {
+                                    wrapper.remove();
+                                    
+                                    if (input.id === 'mainPhotoInput') {
+                                        input.value = ''; 
+                                        container.innerHTML = '';
+                                    } else {
+                                        const dt = new DataTransfer();
+                                        const currentFiles = Array.from(input.files);
+                                        const fileIndex = currentFiles.findIndex(f => 
+                                            f.name === file.name && f.size === file.size
+                                        );
+                                        
+                                        if (fileIndex !== -1) {
+                                            for (let i = 0; i < currentFiles.length; i++) {
+                                                if (i !== fileIndex) dt.items.add(currentFiles[i]);
+                                            }
+                                            input.files = dt.files;
+                                        }
+                                        
+                                        if (input.files.length === 0) container.innerHTML = '';
+                                    }
+                                }, 300);
+                            };
+                            
+                            wrapper.appendChild(img);
+                            wrapper.appendChild(removeBtn);
+                            container.appendChild(wrapper);
+                        }
+                        reader.readAsDataURL(file);
+                    }
+                });
+            }
+        }
+
+        if (mainInput) mainInput.addEventListener('change', function() { handleFilesPreview(this, 'mainPhotoPreview'); });
+        if (additionalInput) additionalInput.addEventListener('change', function() { handleFilesPreview(this, 'additionalPhotosPreview'); });
+    });
+</script>
+{% endblock %}
